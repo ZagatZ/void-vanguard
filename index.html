@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#04060d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <title>VOID VANGUARD — Survivor Espacial Neón</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- MENÚ PRINCIPAL -->
+  <section id="screen-menu" class="overlay screen active">
+    <div class="menu-shell">
+      <div class="menu-topbar">
+        <div class="pill credits-pill">
+          <span class="dot-gold"></span>
+          <span>CRÉDITOS</span>
+          <strong id="menu-credits">0</strong>
+        </div>
+        <div class="menu-top-actions">
+          <button id="btn-menu-mute" class="icon-btn" title="Silenciar / Activar sonido">🔊</button>
+        </div>
+      </div>
+
+      <header class="hero">
+        <div class="eyebrow">SECTOR INESTABLE // PROTOCOLO 15:00</div>
+        <h1 class="title">VOID <span>VANGUARD</span></h1>
+        <p class="subtitle">Sobrevive al enjambre cósmico. Evoluciona tu arsenal vectorial. Escapa o desafía el infinito.</p>
+      </header>
+
+      <div class="menu-main-grid">
+        <div class="glass-card selected-ship-card">
+          <div class="card-label">NAVE ACTIVA</div>
+          <canvas id="menu-ship-preview" width="220" height="160"></canvas>
+          <div id="menu-ship-name" class="ship-preview-name">Interceptor MK-I</div>
+          <div id="menu-ship-perk" class="ship-preview-perk">+15% Prob. Crítico y Dash +20% distancia</div>
+          <div class="ship-preview-weapon">Arma inicial: <strong id="menu-ship-weapon">Cañón de Plasma Gemelo</strong></div>
+        </div>
+
+        <div class="menu-actions">
+          <div class="selectors-card glass-card">
+            <div class="selector-group">
+              <span class="selector-label">SECTOR</span>
+              <div id="arena-pills" class="selector-pills"></div>
+            </div>
+            <div class="selector-group">
+              <span class="selector-label">MODO</span>
+              <div class="selector-pills">
+                <button id="btn-mode-std" class="sel-pill active" type="button">ESTÁNDAR · 15m</button>
+                <button id="btn-mode-turbo" class="sel-pill sel-pill-amber" type="button">⚡ TURBO · 7m</button>
+              </div>
+            </div>
+          </div>
+          <button id="btn-play" class="btn btn-primary btn-xl">
+            <span>DESPEGAR</span>
+            <small><span class="desktop-only">WASD mover · ESPACIO dash · ESC pausa</span><span class="touch-only">Arrastra para mover · Botón DASH · ⏸ pausa</span></small>
+          </button>
+          <div class="menu-nav-row menu-nav-row-4">
+            <button id="btn-open-hangar" class="btn btn-secondary">
+              <span>HANGAR</span>
+              <small>4 naves</small>
+            </button>
+            <button id="btn-open-shop" class="btn btn-secondary">
+              <span>TIENDA</span>
+              <small>Mejoras</small>
+            </button>
+            <button id="btn-open-codex" class="btn btn-secondary">
+              <span>CÓDICE</span>
+              <small>15 evol.</small>
+            </button>
+            <button id="btn-open-missions" class="btn btn-secondary">
+              <span>LOGROS</span>
+              <small>Skins</small>
+            </button>
+          </div>
+          <div class="stats-strip glass-card">
+            <div class="mini-stat"><span>RÉCORD</span><strong id="stat-best-time">00:00</strong></div>
+            <div class="mini-stat"><span>NIVEL MÁX</span><strong id="stat-max-level">1</strong></div>
+            <div class="mini-stat"><span>BAJAS</span><strong id="stat-total-kills">0</strong></div>
+            <div class="mini-stat"><span>VICTORIAS</span><strong id="stat-runs-won">0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="menu-hint">
+        <span class="desktop-only">Controles: <strong>WASD / Flechas</strong> mover · <strong>Espacio / Shift</strong> Dash de fase · <strong>Tab</strong> alternar Auto / Ratón · <strong>1-3</strong> elegir mejora · <strong>R</strong> reroll</span>
+        <span class="touch-only">Controles táctiles: <strong>Arrastra</strong> con el pulgar izquierdo para moverte · Pulsa <strong>DASH</strong> para esquivar · Toca las tarjetas para mejorar</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- HANGAR (SELECCIÓN DE NAVES) -->
+  <section id="screen-hangar" class="overlay screen">
+    <div class="panel-shell">
+      <header class="panel-header">
+        <div>
+          <div class="eyebrow">FLOTA EXPERIMENTAL</div>
+          <h2>HANGAR DE NAVES</h2>
+        </div>
+        <div class="panel-header-right">
+          <div class="pill credits-pill"><span class="dot-gold"></span><strong id="hangar-credits">0</strong></div>
+          <button class="btn btn-ghost btn-back" data-back="menu">← VOLVER</button>
+        </div>
+      </header>
+      <div id="hangar-skins" class="skins-bar"></div>
+      <div id="hangar-grid" class="hangar-grid"></div>
+    </div>
+  </section>
+
+  <!-- TIENDA DE MEJORAS PERMANENTES -->
+  <section id="screen-shop" class="overlay screen">
+    <div class="panel-shell">
+      <header class="panel-header">
+        <div>
+          <div class="eyebrow">INGENIERÍA PERMANENTE</div>
+          <h2>TIENDA DE MEJORAS</h2>
+        </div>
+        <div class="panel-header-right">
+          <div class="pill credits-pill"><span class="dot-gold"></span><strong id="shop-credits">0</strong></div>
+          <button id="btn-shop-refund" class="btn btn-danger-ghost">REEMBOLSAR TODO</button>
+          <button class="btn btn-ghost btn-back" data-back="menu">← VOLVER</button>
+        </div>
+      </header>
+      <div id="shop-grid" class="shop-grid"></div>
+    </div>
+  </section>
+
+  <!-- CÓDICE -->
+  <section id="screen-codex" class="overlay screen">
+    <div class="panel-shell">
+      <header class="panel-header">
+        <div>
+          <div class="eyebrow">BASE DE DATOS TÁCTICA</div>
+          <h2>CÓDICE DE ARSENAL</h2>
+        </div>
+        <div class="panel-header-right">
+          <button class="btn btn-ghost btn-back" data-back="menu">← VOLVER</button>
+        </div>
+      </header>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="weapons">ARMAS (15)</button>
+        <button class="tab-btn" data-tab="passives">MÓDULOS (8)</button>
+        <button class="tab-btn" data-tab="evolutions">EVOLUCIONES (15)</button>
+      </div>
+      <div id="codex-grid" class="codex-grid"></div>
+    </div>
+  </section>
+
+  <!-- LOGROS / MISIONES -->
+  <section id="screen-missions" class="overlay screen">
+    <div class="panel-shell">
+      <header class="panel-header">
+        <div>
+          <div class="eyebrow">DESAFÍOS Y SKINS NEÓN</div>
+          <h2>LOGROS Y MISIONES</h2>
+        </div>
+        <div class="panel-header-right">
+          <div class="pill credits-pill"><span class="dot-gold"></span><strong id="missions-credits">0</strong></div>
+          <button class="btn btn-ghost btn-back" data-back="menu">← VOLVER</button>
+        </div>
+      </header>
+      <div id="missions-grid" class="missions-grid"></div>
+    </div>
+  </section>
+
+  <!-- HUD DE PARTIDA -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-xp-bar">
+      <div id="hud-xp-fill" class="hud-xp-fill"></div>
+      <div class="hud-xp-label">
+        <span id="hud-level">NV 1</span>
+        <span id="hud-xp-text">0 / 12 XP</span>
+      </div>
+    </div>
+
+    <div class="hud-top">
+      <div class="hud-left-meta">
+        <div class="hud-chip"><span class="dot-emerald"></span><span id="hud-kills">0</span></div>
+        <div class="hud-chip"><span class="dot-gold"></span><span id="hud-credits">0</span></div>
+        <button id="hud-aim-badge" class="hud-chip hud-chip-btn" title="Cambiar modo de apuntado (Tab)">AUTO</button>
+      </div>
+
+      <div class="hud-center-meta">
+        <div id="hud-timer" class="hud-timer">00:00</div>
+        <div id="hud-sector" class="hud-sector">SECTOR 1 · NEBULOSA CIAN</div>
+      </div>
+
+      <div class="hud-right-meta">
+        <button id="btn-hud-mute" class="icon-btn icon-btn-sm" title="Sonido (M)">🔊</button>
+        <button id="btn-hud-pause" class="icon-btn icon-btn-sm" title="Pausa (ESC)">⏸</button>
+      </div>
+    </div>
+
+    <div id="hud-event-banner" class="hud-event-banner hidden"></div>
+
+    <div id="hud-boss-bar" class="hud-boss-bar hidden">
+      <div class="hud-boss-header">
+        <span id="hud-boss-name">JEFE DE SECTOR</span>
+        <span id="hud-boss-hp-text">0 / 0</span>
+      </div>
+      <div class="hud-boss-track">
+        <div id="hud-boss-hp-fill" class="hud-boss-fill"></div>
+      </div>
+    </div>
+
+    <div id="hud-toast" class="hud-toast hidden"></div>
+
+    <div class="hud-bottom">
+      <div class="hud-vitals">
+        <div class="vital-row">
+          <span class="vital-tag tag-hp">CASCO</span>
+          <div class="vital-track"><div id="hud-hp-fill" class="vital-fill fill-hp"></div></div>
+          <span id="hud-hp-text" class="vital-val">100/100</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-tag tag-shield">ESC</span>
+          <div class="vital-track"><div id="hud-shield-fill" class="vital-fill fill-shield"></div></div>
+          <span id="hud-shield-text" class="vital-val">35/35</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-tag tag-dash">DASH</span>
+          <div class="vital-track"><div id="hud-dash-fill" class="vital-fill fill-dash"></div></div>
+          <span id="hud-dash-text" class="vital-val">LISTO</span>
+        </div>
+      </div>
+
+      <div class="hud-loadout">
+        <div id="hud-weapons" class="loadout-row" aria-label="Armas activas"></div>
+        <div id="hud-passives" class="loadout-row" aria-label="Módulos pasivos"></div>
+      </div>
+    </div>
+
+    <button id="btn-touch-dash" class="touch-dash-btn ready" type="button" aria-label="Dash de fase">
+      <span class="touch-dash-ring"></span>
+      <span class="touch-dash-label">DASH</span>
+      <span id="touch-dash-cd" class="touch-dash-cd">LISTO</span>
+    </button>
+  </div>
+
+  <!-- MODAL SUBIDA DE NIVEL -->
+  <section id="modal-levelup" class="overlay modal">
+    <div class="modal-shell modal-levelup-shell">
+      <div class="eyebrow eyebrow-gold">¡SISTEMAS LISTOS PARA MEJORA!</div>
+      <h2 id="levelup-title">NIVEL 2</h2>
+      <div id="levelup-cards" class="levelup-cards"></div>
+      <div class="levelup-footer">
+        <button id="btn-reroll" class="btn btn-secondary">
+          <span>REROLL (R)</span>
+          <small id="reroll-count">1 restante</small>
+        </button>
+        <button id="btn-banish" class="btn btn-danger-ghost">
+          <span>DESCARTAR (B)</span>
+          <small id="banish-count">2 restantes</small>
+        </button>
+        <div class="hint-inline desktop-only">Pulsa <strong>1</strong>, <strong>2</strong> o <strong>3</strong> para elegir rápido</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL RELIQUIA CÓSMICA -->
+  <section id="modal-relic" class="overlay modal">
+    <div class="modal-shell modal-levelup-shell modal-relic-shell">
+      <div class="eyebrow eyebrow-gold">JEFE DERROTADO // BENDICIÓN ÚNICA</div>
+      <h2 class="relic-title">ELIGE UNA RELIQUIA CÓSMICA</h2>
+      <div id="relic-cards" class="levelup-cards"></div>
+      <div class="levelup-footer">
+        <div class="hint-inline desktop-only">Pulsa <strong>1</strong>, <strong>2</strong> o <strong>3</strong> para reclamar</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL COFRE CÓSMICO -->
+  <section id="modal-chest" class="overlay modal">
+    <div class="modal-shell modal-chest-shell">
+      <div class="eyebrow eyebrow-gold">ANOMALÍA RECOLECTADA</div>
+      <h2 class="chest-title">COFRE CÓSMICO</h2>
+      <div id="chest-rewards" class="chest-rewards"></div>
+      <button id="btn-chest-close" class="btn btn-primary">CONTINUAR (ESPACIO)</button>
+    </div>
+  </section>
+
+  <!-- MODAL PAUSA -->
+  <section id="modal-pause" class="overlay modal">
+    <div class="modal-shell modal-pause-shell">
+      <header class="modal-header">
+        <div>
+          <div class="eyebrow">SISTEMAS EN ESPERA</div>
+          <h2>PAUSA</h2>
+        </div>
+        <button id="btn-pause-resume-x" class="icon-btn">✕</button>
+      </header>
+      <div class="pause-grid">
+        <div class="pause-col glass-card">
+          <h3>ESTADÍSTICAS ACTUALES</h3>
+          <div id="pause-stats" class="pause-stats"></div>
+          <h3 class="mt-16">RELIQUIAS ACTIVAS</h3>
+          <div id="pause-relics" class="pause-relics"></div>
+          <h3 class="mt-16">SINERGIAS Y EVOLUCIONES</h3>
+          <div id="pause-synergies" class="pause-synergies"></div>
+        </div>
+        <div class="pause-col glass-card">
+          <h3>CONFIGURACIÓN</h3>
+          <div class="setting-row">
+            <label for="set-volume">Volumen SFX</label>
+            <input id="set-volume" type="range" min="0" max="100" value="65">
+          </div>
+          <div class="setting-row">
+            <label for="set-mute">Silenciar audio</label>
+            <input id="set-mute" type="checkbox">
+          </div>
+          <div class="setting-row">
+            <label for="set-music-vol">Volumen Música</label>
+            <input id="set-music-vol" type="range" min="0" max="100" value="42">
+          </div>
+          <div class="setting-row">
+            <label for="set-music-mute">Silenciar música</label>
+            <input id="set-music-mute" type="checkbox">
+          </div>
+          <div class="setting-row">
+            <label for="set-haptics">Vibración táctil</label>
+            <input id="set-haptics" type="checkbox" checked>
+          </div>
+          <div class="setting-row">
+            <label for="set-shake">Sacudida de cámara</label>
+            <input id="set-shake" type="checkbox" checked>
+          </div>
+          <div class="setting-row">
+            <label for="set-dmgnums">Números de daño</label>
+            <input id="set-dmgnums" type="checkbox" checked>
+          </div>
+          <div class="setting-row">
+            <label for="set-aim">Apuntado arma principal</label>
+            <select id="set-aim">
+              <option value="auto">Automático (cercano)</option>
+              <option value="mouse">Cursor del ratón</option>
+            </select>
+          </div>
+          <div class="pause-actions">
+            <button id="btn-pause-resume" class="btn btn-primary">REANUDAR</button>
+            <button id="btn-pause-retry" class="btn btn-secondary">REINICIAR</button>
+            <button id="btn-pause-quit" class="btn btn-danger-ghost">ABANDONAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL VICTORIA / GAME OVER -->
+  <section id="modal-gameover" class="overlay modal">
+    <div class="modal-shell modal-go-shell">
+      <div id="go-eyebrow" class="eyebrow">TRANSMISIÓN FINALIZADA</div>
+      <h2 id="go-title">NAVE DESTRUIDA</h2>
+      <div id="go-stats" class="go-stats"></div>
+      <div class="glass-card go-breakdown-card">
+        <h3>DESGLOSE DE DAÑO POR ARMA</h3>
+        <div id="go-breakdown" class="go-breakdown"></div>
+      </div>
+      <div class="go-actions">
+        <button id="btn-go-endless" class="btn btn-gold hidden">MODO INFINITO →</button>
+        <button id="btn-go-retry" class="btn btn-primary">REINTENTAR</button>
+        <button id="btn-go-menu" class="btn btn-secondary">MENÚ / HANGAR</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCRIPTS EN ORDEN (compatible con file://, http:// y Node VM) -->
+  <script defer src="src/config.js"></script>
+  <script defer src="src/storage.js"></script>
+  <script defer src="src/audio.js"></script>
+  <script defer src="src/particles.js"></script>
+  <script defer src="src/weapons.js"></script>
+  <script defer src="src/enemies.js"></script>
+  <script defer src="src/events.js"></script>
+  <script defer src="src/renderer.js"></script>
+  <script defer src="src/engine.js"></script>
+  <script defer src="src/ui.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "VOID VANGUARD — Survivor Espacial Neón",
+  "short_name": "VOID VANGUARD",
+  "description": "Survivor espacial arcade con vectores neón, 15 armas evolucionables, reliquias cósmicas y 3 sectores.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#04060d",
+  "theme_color": "#04060d",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
