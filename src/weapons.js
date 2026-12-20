@@ -1409,6 +1409,12 @@
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
 
+      if (pr.kind === 'missile' || pr.kind === 'boomerang') {
+        if (!pr.trail) pr.trail = [];
+        pr.trail.push({ x: pr.x, y: pr.y });
+        if (pr.trail.length > 7) pr.trail.shift();
+      }
+
       if (pr.hitIds) {
         for (const [k, t] of pr.hitIds) {
           if (t - dt <= 0) pr.hitIds.delete(k);
@@ -1485,8 +1491,60 @@
     }
   }
 
+  function updateUltExtras(engine, dt) {
+    // Carrier Omega Drones
+    if (engine.omegaDrones && engine.omegaDrones.length > 0) {
+      const p = engine.player;
+      for (let i = engine.omegaDrones.length - 1; i >= 0; i--) {
+        const d = engine.omegaDrones[i];
+        d.life -= dt;
+        if (d.life <= 0) { engine.omegaDrones.splice(i, 1); continue; }
+        const a = engine.time * 2.8 + (i * Math.PI * 2) / Math.max(1, engine.omegaDrones.length);
+        const tx = p.x + Math.cos(a) * 84;
+        const ty = p.y + Math.sin(a) * 84;
+        d.x += (tx - d.x) * Math.min(1, dt * 8);
+        d.y += (ty - d.y) * Math.min(1, dt * 8);
+        d.angle = a + Math.PI * 0.5;
+        d.fireCd -= dt;
+        if (d.fireCd <= 0) {
+          const foe = engine.findNearestEnemy(d.x, d.y, 520);
+          if (foe) {
+            d.fireCd = 0.24;
+            d.angle = Math.atan2(foe.y - d.y, foe.x - d.x);
+            engine.particles.beam(d.x, d.y, foe.x, foe.y, '#fde047', 4, 0.14, false);
+            engine.damageEnemy(foe, 34 * engine.stats.dmgMult, 'omega_drone', { piercing: true, hitX: foe.x, hitY: foe.y });
+          }
+        }
+      }
+    }
+
+    // Chimera Overdrive: screen-wide chain lightning every 0.18s
+    if (engine.overdriveActiveTimer > 0 && engine.ship.id === 'chimera') {
+      engine.chimeraUltCd = (engine.chimeraUltCd || 0) - dt;
+      if (engine.chimeraUltCd <= 0) {
+        engine.chimeraUltCd = 0.18;
+        let foe = engine.findRandomEnemyNear(engine.player.x, engine.player.y, 560);
+        if (foe) {
+          const visited = new Set();
+          let sx = engine.player.x;
+          let sy = engine.player.y;
+          for (let j = 0; j < 5 && foe; j++) {
+            visited.add(foe);
+            engine.particles.beam(sx, sy, foe.x, foe.y, '#c084fc', 5, 0.2, true);
+            engine.damageEnemy(foe, 52 * engine.stats.dmgMult, 'chimera_ult', { piercing: true, hitX: foe.x, hitY: foe.y });
+            sx = foe.x;
+            sy = foe.y;
+            foe = engine.findNearestEnemy(sx, sy, 220, visited);
+          }
+          VV.audio.play('zap');
+        }
+      }
+    }
+  }
+
   function updateWeapons(engine, dt) {
     engine.orbitalsView = null;
+    const cdBoost = (engine.overdriveActiveTimer > 0 && engine.ship.id === 'interceptor') ? 0.45 : 1.0;
     for (const slot of engine.weapons) {
       if (slot.id === 'orbital_saws') {
         updateOrbitals(engine, slot, dt);
@@ -1500,11 +1558,12 @@
         slot.cooldown = (slot.cooldown || 0) - dt;
         if (slot.cooldown <= 0) {
           const baseCd = triggerWeaponFire(engine, slot, false);
-          slot.cooldown = Math.max(0.08, baseCd * engine.stats.cdMult);
+          slot.cooldown = Math.max(0.06, baseCd * engine.stats.cdMult * cdBoost);
         }
       }
     }
     updateTurrets(engine, dt);
+    updateUltExtras(engine, dt);
     updateProjectiles(engine, dt);
     updateHazards(engine, dt);
   }

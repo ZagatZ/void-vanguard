@@ -25,6 +25,7 @@
           <strong id="menu-credits">0</strong>
         </div>
         <div class="menu-top-actions">
+          <button id="btn-open-save" class="icon-btn icon-btn-wide" title="Exportar / Importar progreso">💾</button>
           <button id="btn-menu-mute" class="icon-btn" title="Silenciar / Activar sonido">🔊</button>
         </div>
       </div>
@@ -42,6 +43,7 @@
           <div id="menu-ship-name" class="ship-preview-name">Interceptor MK-I</div>
           <div id="menu-ship-perk" class="ship-preview-perk">+15% Prob. Crítico y Dash +20% distancia</div>
           <div class="ship-preview-weapon">Arma inicial: <strong id="menu-ship-weapon">Cañón de Plasma Gemelo</strong></div>
+          <div class="ship-preview-ult">Overdrive (E): <strong id="menu-ship-ult">Hipercadencia Crítica</strong></div>
         </div>
 
         <div class="menu-actions">
@@ -57,15 +59,25 @@
                 <button id="btn-mode-turbo" class="sel-pill sel-pill-amber" type="button">⚡ TURBO · 7m</button>
               </div>
             </div>
+            <div class="selector-group">
+              <span class="selector-label">PELIGRO</span>
+              <div id="threat-pills" class="selector-pills"></div>
+            </div>
           </div>
-          <button id="btn-play" class="btn btn-primary btn-xl">
-            <span>DESPEGAR</span>
-            <small><span class="desktop-only">WASD mover · ESPACIO dash · ESC pausa</span><span class="touch-only">Arrastra para mover · Botón DASH · ⏸ pausa</span></small>
-          </button>
+          <div class="play-row">
+            <button id="btn-play" class="btn btn-primary btn-xl">
+              <span>DESPEGAR</span>
+              <small><span class="desktop-only">WASD · ESPACIO dash · E overdrive · ESC pausa</span><span class="touch-only">Arrastra · DASH · ULT · ⏸ pausa</span></small>
+            </button>
+            <button id="btn-daily" class="btn btn-gold btn-daily" type="button">
+              <span>★ DIARIO</span>
+              <small id="daily-sub">Cargando...</small>
+            </button>
+          </div>
           <div class="menu-nav-row menu-nav-row-4">
             <button id="btn-open-hangar" class="btn btn-secondary">
               <span>HANGAR</span>
-              <small>4 naves</small>
+              <small>6 naves</small>
             </button>
             <button id="btn-open-shop" class="btn btn-secondary">
               <span>TIENDA</span>
@@ -184,6 +196,7 @@
       <div class="hud-left-meta">
         <div class="hud-chip"><span class="dot-emerald"></span><span id="hud-kills">0</span></div>
         <div class="hud-chip"><span class="dot-gold"></span><span id="hud-credits">0</span></div>
+        <div id="hud-combo" class="hud-chip hud-combo hidden">×1</div>
         <button id="hud-aim-badge" class="hud-chip hud-chip-btn" title="Cambiar modo de apuntado (Tab)">AUTO</button>
       </div>
 
@@ -199,6 +212,7 @@
     </div>
 
     <div id="hud-event-banner" class="hud-event-banner hidden"></div>
+    <div id="hud-boss-warning" class="hud-boss-warning hidden"></div>
 
     <div id="hud-boss-bar" class="hud-boss-bar hidden">
       <div class="hud-boss-header">
@@ -229,6 +243,11 @@
           <div class="vital-track"><div id="hud-dash-fill" class="vital-fill fill-dash"></div></div>
           <span id="hud-dash-text" class="vital-val">LISTO</span>
         </div>
+        <div id="hud-ult-row" class="vital-row vital-row-ult" title="Pulsa E o haz clic cuando esté al 100%">
+          <span class="vital-tag tag-ult">ULT</span>
+          <div class="vital-track"><div id="hud-ult-fill" class="vital-fill fill-ult"></div></div>
+          <span id="hud-ult-text" class="vital-val">0%</span>
+        </div>
       </div>
 
       <div class="hud-loadout">
@@ -237,6 +256,11 @@
       </div>
     </div>
 
+    <button id="btn-touch-ult" class="touch-ult-btn" type="button" aria-label="Overdrive">
+      <span class="touch-ult-ring"></span>
+      <span class="touch-dash-label">ULT</span>
+      <span id="touch-ult-pct" class="touch-dash-cd">0%</span>
+    </button>
     <button id="btn-touch-dash" class="touch-dash-btn ready" type="button" aria-label="Dash de fase">
       <span class="touch-dash-ring"></span>
       <span class="touch-dash-label">DASH</span>
@@ -363,9 +387,41 @@
         <div id="go-breakdown" class="go-breakdown"></div>
       </div>
       <div class="go-actions">
+        <button id="btn-go-share" class="btn btn-secondary">📤 COMPARTIR TARJETA</button>
         <button id="btn-go-endless" class="btn btn-gold hidden">MODO INFINITO →</button>
         <button id="btn-go-retry" class="btn btn-primary">REINTENTAR</button>
         <button id="btn-go-menu" class="btn btn-secondary">MENÚ / HANGAR</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL ESTACIÓN MERCANTE -->
+  <section id="modal-merchant" class="overlay modal">
+    <div class="modal-shell modal-merchant-shell">
+      <div class="eyebrow eyebrow-gold">BALIZA COMERCIAL // EN PARTIDA</div>
+      <h2>ESTACIÓN MERCANTE</h2>
+      <div class="merchant-credits">Créditos disponibles: <strong id="merchant-credits">0</strong></div>
+      <div id="merchant-offers" class="chest-rewards"></div>
+      <button id="btn-merchant-close" class="btn btn-primary">SEGUIR COMBATIENDO</button>
+    </div>
+  </section>
+
+  <!-- MODAL EXPORTAR / IMPORTAR PROGRESO -->
+  <section id="modal-save" class="overlay modal">
+    <div class="modal-shell modal-save-shell">
+      <header class="modal-header">
+        <div>
+          <div class="eyebrow">SINCRONIZAR PC ↔ MÓVIL</div>
+          <h2>RESPALDO DE PROGRESO</h2>
+        </div>
+        <button id="btn-save-close" class="icon-btn">✕</button>
+      </header>
+      <p class="save-desc">Copia este código para llevar tus naves, mejoras, skins y logros a otro dispositivo (o pega un código existente).</p>
+      <textarea id="save-code-box" class="save-textarea" rows="4" placeholder="VV3-..."></textarea>
+      <div id="save-status" class="save-status"></div>
+      <div class="save-actions">
+        <button id="btn-save-copy" class="btn btn-primary">COPIAR CÓDIGO</button>
+        <button id="btn-save-import" class="btn btn-gold">IMPORTAR CÓDIGO</button>
       </div>
     </div>
   </section>

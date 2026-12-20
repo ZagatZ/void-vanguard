@@ -79,11 +79,49 @@
     VV.audio.play('pickup');
   }
 
+  function spawnMerchantStation(engine) {
+    const p = engine.player;
+    const a = Math.random() * Math.PI * 2;
+    const dist = 300 + Math.random() * 100;
+    engine.merchantStation = {
+      x: p.x + Math.cos(a) * dist,
+      y: p.y + Math.sin(a) * dist,
+      radius: 52,
+      life: 38,
+      used: false,
+    };
+    engine.particles.ring(engine.merchantStation.x, engine.merchantStation.y, 110, '#fbbf24', 0.6, 4);
+    engine.showToast('🛒 ESTACIÓN MERCANTE EN EL RADAR', 3.2);
+    VV.audio.play('pickup');
+  }
+
   function updateEvents(engine, dt) {
-    // Schedule next dynamic event every ~95s (42s in Turbo Mode)
+    // Merchant Station periodic spawn
+    if (!engine.merchantStation) {
+      engine.merchantTimer -= dt;
+      if (engine.merchantTimer <= 0) {
+        engine.merchantTimer = engine.turboMode ? 85 : 180;
+        spawnMerchantStation(engine);
+      }
+    } else {
+      const m = engine.merchantStation;
+      m.life -= dt;
+      if (m.life <= 0) {
+        engine.merchantStation = null;
+      } else if (!m.used && Math.hypot(engine.player.x - m.x, engine.player.y - m.y) <= m.radius + engine.player.radius) {
+        m.used = true;
+        engine.openMerchantModal();
+        return;
+      }
+    }
+
+    // Schedule next dynamic event (30s with storm_front, 42s in Turbo, 95s standard)
     engine.nextEventTimer -= dt;
     if (engine.nextEventTimer <= 0 && !engine.activeEvent) {
-      engine.nextEventTimer = engine.turboMode ? VV.config.CONSTANTS.TURBO_EVENT_INTERVAL : VV.config.CONSTANTS.EVENT_INTERVAL;
+      const stormFront = engine.mutators && engine.mutators.has('storm_front');
+      engine.nextEventTimer = stormFront
+        ? 30
+        : (engine.turboMode ? VV.config.CONSTANTS.TURBO_EVENT_INTERVAL : VV.config.CONSTANTS.EVENT_INTERVAL);
       startEvent(engine);
     }
 
@@ -173,6 +211,7 @@
   VV.events = {
     EVENT_POOL,
     startEvent,
+    spawnMerchantStation,
     updateEvents,
   };
 })(globalThis.VV = globalThis.VV || {});

@@ -267,6 +267,37 @@
       reward: 200,
       skinId: null,
     },
+    {
+      id: 'threat_3',
+      name: 'Señor de la Amenaza',
+      desc: 'Gana una partida en Nivel de Peligro 3 o superior.',
+      reward: 320,
+      skinId: null,
+    },
+    {
+      id: 'daily_clear',
+      name: 'Operación Diaria',
+      desc: 'Completa un Desafío Diario victoriosamente.',
+      reward: 350,
+      skinId: null,
+    },
+  ];
+
+  const THREAT_LEVELS = [
+    { level: 1, hpMult: 1.0, speedMult: 1.0, bulletSpeedMult: 1.0, densityMult: 1.0, creditMult: 1.0, doubleBoss: false, label: 'Estándar' },
+    { level: 2, hpMult: 1.25, speedMult: 1.06, bulletSpeedMult: 1.12, densityMult: 1.08, creditMult: 1.25, doubleBoss: false, label: '+25% HP · Balas rápidas (+25% CR)' },
+    { level: 3, hpMult: 1.55, speedMult: 1.12, bulletSpeedMult: 1.18, densityMult: 1.2, creditMult: 1.5, doubleBoss: false, label: '+55% HP · Hordas densas (+50% CR)' },
+    { level: 4, hpMult: 1.9, speedMult: 1.18, bulletSpeedMult: 1.24, densityMult: 1.3, creditMult: 1.75, doubleBoss: false, label: '+90% HP · Élites frecuentes (+75% CR)' },
+    { level: 5, hpMult: 2.35, speedMult: 1.24, bulletSpeedMult: 1.3, densityMult: 1.4, creditMult: 2.0, doubleBoss: true, label: 'VACÍO EXTREMO · Doble Jefe (+100% CR)' },
+  ];
+
+  const DAILY_MUTATORS = [
+    { id: 'glass_cannon', name: 'Cañón de Cristal', desc: '-40% HP máx, +65% daño.', color: '#ff3b7f' },
+    { id: 'hyper_speed', name: 'Hipervelocidad', desc: '+30% velocidad de nave y enemigos.', color: '#00f5ff' },
+    { id: 'no_shield', name: 'Sin Escudo', desc: '0 escudo, +50% XP y +45% daño.', color: '#fbbf24' },
+    { id: 'storm_front', name: 'Frente de Tormentas', desc: 'Eventos espaciales cada 30 s.', color: '#ff7a18' },
+    { id: 'crit_overload', name: 'Sobrecarga Crítica', desc: '+30% prob. crítico y +40% daño crítico.', color: '#fde047' },
+    { id: 'swarm_surge', name: 'Oleada Masiva', desc: '+40% densidad enemiga y +50% créditos.', color: '#a855f7' },
   ];
 
   const SHIPS = [
@@ -288,7 +319,11 @@
       summonDmgMult: 1,
       dashCdMult: 1,
       voidDashBlast: false,
+      pierceDash: false,
+      shieldVolt: false,
       perk: '+15% Prob. Crítico y Dash con +20% de distancia.',
+      ultName: 'Hipercadencia Crítica',
+      ultDesc: 'Cadencia ×2,2 y 100% críticos durante 6 s.',
     },
     {
       id: 'bastion',
@@ -308,7 +343,11 @@
       summonDmgMult: 1,
       dashCdMult: 1,
       voidDashBlast: false,
+      pierceDash: false,
+      shieldVolt: false,
       perk: '-15% daño recibido y escudo se regenera 40% más rápido.',
+      ultName: 'Égida Inmortal',
+      ultDesc: 'Invulnerable 6 s; campo reflejante devuelve proyectiles enemigos.',
     },
     {
       id: 'carrier',
@@ -328,7 +367,11 @@
       summonDmgMult: 1.25,
       dashCdMult: 1,
       voidDashBlast: false,
+      pierceDash: false,
+      shieldVolt: false,
       perk: '+1 Dron/Torreta adicional y +25% daño de drones y torretas.',
+      ultName: 'Enjambre Omega',
+      ultDesc: 'Invoca 6 drones Omega de asalto láser durante 6 s.',
     },
     {
       id: 'specter',
@@ -348,7 +391,59 @@
       summonDmgMult: 1,
       dashCdMult: 0.7,
       voidDashBlast: true,
+      pierceDash: false,
+      shieldVolt: false,
       perk: '-30% enfriamiento del Dash; cada Dash detona una Explosión de Vacío.',
+      ultName: 'Colapso Dimensional',
+      ultDesc: 'Ralentiza enemigos 70% y detona 3 singularidades en cadena.',
+    },
+    {
+      id: 'valkyrie',
+      name: 'Valquiria LX-9',
+      cost: 1600,
+      color: '#f43f5e',
+      secondary: '#fde047',
+      startWeapon: 'railgun',
+      hp: 110,
+      shield: 55,
+      speed: 258,
+      critChance: 0.1,
+      dashDistMult: 1.32,
+      damageTakenMult: 1,
+      shieldRegenMult: 1,
+      extraSummons: 0,
+      summonDmgMult: 1,
+      dashCdMult: 0.86,
+      voidDashBlast: false,
+      pierceDash: true,
+      shieldVolt: false,
+      perk: 'Dash perforante: daña enemigos al atravesarlos y reduce su recarga al eliminar.',
+      ultName: 'Lanza de Supernova',
+      ultDesc: 'Dash casi instantáneo (0,25 s) con daño perforante masivo.',
+    },
+    {
+      id: 'chimera',
+      name: 'Quimera Volt',
+      cost: 2000,
+      color: '#38bdf8',
+      secondary: '#c084fc',
+      startWeapon: 'tesla_storm',
+      hp: 105,
+      shield: 95,
+      speed: 240,
+      critChance: 0.08,
+      dashDistMult: 1.0,
+      damageTakenMult: 1,
+      shieldRegenMult: 1.2,
+      extraSummons: 0,
+      summonDmgMult: 1,
+      dashCdMult: 1,
+      voidDashBlast: false,
+      pierceDash: false,
+      shieldVolt: true,
+      perk: '+1% daño por cada 2 puntos de Escudo actual y descarga eléctrica cada 4 impactos.',
+      ultName: 'Tormenta Absoluta',
+      ultDesc: 'Descargas continuas en cadena por toda la pantalla durante 6 s.',
     },
   ];
 
@@ -459,6 +554,47 @@
     return MISSIONS.find((m) => m.id === id) || null;
   }
 
+  function getThreatConfig(level) {
+    const lv = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));
+    return THREAT_LEVELS[lv - 1];
+  }
+
+  function getMutatorById(id) {
+    return DAILY_MUTATORS.find((m) => m.id === id) || null;
+  }
+
+  function getDailyChallenge(dateStr) {
+    let dateKey = dateStr;
+    if (!dateKey) {
+      const d = new Date();
+      dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    let hash = 2166136261;
+    for (let i = 0; i < dateKey.length; i++) {
+      hash ^= dateKey.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const rand = () => {
+      hash = Math.imul(hash ^ (hash >>> 15), 2246822507);
+      hash = Math.imul(hash ^ (hash >>> 13), 3266489909);
+      return ((hash >>> 0) % 100000) / 100000;
+    };
+    const ship = SHIPS[Math.floor(rand() * SHIPS.length)];
+    const arena = ARENAS[Math.floor(rand() * ARENAS.length)];
+    const pool = DAILY_MUTATORS.slice();
+    const i1 = Math.floor(rand() * pool.length);
+    const m1 = pool.splice(i1, 1)[0];
+    const m2 = pool[Math.floor(rand() * pool.length)];
+    return {
+      dateKey,
+      shipId: ship.id,
+      arenaId: arena.id,
+      turboMode: true,
+      threatLevel: 2,
+      mutators: [m1.id, m2.id],
+    };
+  }
+
   function xpRequiredForLevel(level) {
     if (level <= 1) return 10;
     return Math.floor(10 + (level - 1) * 9 + Math.pow(level - 1, 1.55) * 2.2);
@@ -479,6 +615,8 @@
     RELICS,
     SKINS,
     MISSIONS,
+    THREAT_LEVELS,
+    DAILY_MUTATORS,
     SHIPS,
     SHOP_UPGRADES,
     getSector,
@@ -488,6 +626,9 @@
     getSkinById,
     getRelicById,
     getMissionById,
+    getThreatConfig,
+    getMutatorById,
+    getDailyChallenge,
     xpRequiredForLevel,
     formatTime,
   };

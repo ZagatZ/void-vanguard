@@ -20,10 +20,7 @@
       const cy = Math.floor(entity.y / this.cellSize);
       const k = this._key(cx, cy);
       let arr = this.buckets.get(k);
-      if (!arr) {
-        arr = [];
-        this.buckets.set(k, arr);
-      }
+      if (!arr) { arr = []; this.buckets.set(k, arr); }
       arr.push(entity);
     }
 
@@ -70,20 +67,12 @@
       this.camZoom = 1;
       this.isTouchDevice = false;
       this.touchStick = {
-        active: false,
-        pointerId: null,
-        originX: 0,
-        originY: 0,
-        curX: 0,
-        curY: 0,
-        vx: 0,
-        vy: 0,
-        maxR: 48,
+        active: false, pointerId: null, originX: 0, originY: 0, curX: 0, curY: 0, vx: 0, vy: 0, maxR: 48,
       };
       this.particles = new VV.particles.ParticleSystem();
       this.grid = new SpatialGrid(VV.config.CONSTANTS.CELL_SIZE);
 
-      this.mode = 'menu'; // 'menu' | 'playing' | 'paused' | 'levelup' | 'chest' | 'relic' | 'gameover'
+      this.mode = 'menu'; // 'menu' | 'playing' | 'paused' | 'levelup' | 'chest' | 'relic' | 'merchant' | 'gameover'
       this.time = 0;
       this.camX = 0;
       this.camY = 0;
@@ -99,10 +88,16 @@
       this.ship = VV.config.getShipById('interceptor');
       this.arena = VV.config.getArenaById('nebula');
       this.skin = VV.config.getSkinById('default');
+      this.threatLevel = 1;
+      this.threatCfg = VV.config.getThreatConfig(1);
+      this.dailyMode = false;
+      this.dailyConfig = null;
+      this.mutators = new Set();
       this.turboMode = false;
       this.blackHolePos = { x: 0, y: 0 };
 
       this.player = this._makeDefaultPlayer();
+      this.playerTrail = [];
       this.stats = {};
 
       this.weapons = [];
@@ -115,16 +110,34 @@
       this.projectiles = [];
       this.hazards = [];
       this.drones = [];
+      this.omegaDrones = [];
       this.turrets = [];
       this.probes = [];
       this.enemyBullets = [];
+      this.enemyLasers = [];
       this.enemyClouds = [];
       this.pickups = [];
       this.solarFlares = [];
       this.delayedActions = [];
       this.orbitalsView = null;
       this.supplyPod = null;
+      this.merchantStation = null;
+      this.merchantOffers = [];
+      this.merchantTimer = 150;
       this.activeEvent = null;
+
+      this.overdrive = 0;
+      this.overdriveActiveTimer = 0;
+      this.chimeraHitCounter = 0;
+      this.chimeraUltCd = 0;
+
+      this.comboCount = 0;
+      this.comboTimer = 0;
+      this.maxCombo = 0;
+      this.comboMult = 1;
+
+      this.bossWarningText = '';
+      this.bossWarningTimer = 0;
 
       this.kills = 0;
       this.runCredits = 0;
@@ -139,7 +152,6 @@
       this.currentChoices = [];
       this.lastChestRewards = [];
 
-      // Relic internal trackers
       this.dashResetKillCount = 0;
       this.critSiphonCd = 0;
       this.weaponFireCounter = 0;
@@ -168,21 +180,10 @@
 
     _makeDefaultPlayer() {
       return {
-        x: 0,
-        y: 0,
-        angle: 0,
-        radius: VV.config.CONSTANTS.PLAYER_RADIUS,
-        hp: 100,
-        shield: 35,
-        shieldDelayTimer: 0,
-        hpInvuln: 0,
-        dashTimer: 0,
-        dashCd: 0,
-        dashDirX: 1,
-        dashDirY: 0,
-        dashing: false,
-        moving: false,
-        cloudSlowTimer: 0,
+        x: 0, y: 0, angle: 0, radius: VV.config.CONSTANTS.PLAYER_RADIUS,
+        hp: 100, shield: 35, shieldDelayTimer: 0, hpInvuln: 0,
+        dashTimer: 0, dashCd: 0, dashDirX: 1, dashDirY: 0,
+        dashing: false, moving: false, cloudSlowTimer: 0,
       };
     }
 
@@ -195,6 +196,11 @@
 
     hasRelic(id) {
       return this.relics.includes(id);
+    }
+
+    triggerBossWarning(text, duration = 2.8) {
+      this.bossWarningText = text;
+      this.bossWarningTimer = duration;
     }
 
     resize(w, h) {
@@ -214,13 +220,7 @@
 
     setTouchStick(active, originX = 0, originY = 0, curX = 0, curY = 0, pointerId = null) {
       const s = this.touchStick;
-      if (!active) {
-        s.active = false;
-        s.pointerId = null;
-        s.vx = 0;
-        s.vy = 0;
-        return;
-      }
+      if (!active) { s.active = false; s.pointerId = null; s.vx = 0; s.vy = 0; return; }
       s.active = true;
       s.pointerId = pointerId;
       let ox = originX;
@@ -228,7 +228,6 @@
       let dx = curX - ox;
       let dy = curY - oy;
       let dist = Math.hypot(dx, dy);
-
       if (dist > s.maxR + 14) {
         const ux = dx / dist;
         const uy = dy / dist;
@@ -238,16 +237,9 @@
         dy = curY - oy;
         dist = Math.hypot(dx, dy);
       }
-
-      s.originX = ox;
-      s.originY = oy;
-      s.curX = curX;
-      s.curY = curY;
-
-      if (dist < 6) {
-        s.vx = 0;
-        s.vy = 0;
-      } else {
+      s.originX = ox; s.originY = oy; s.curX = curX; s.curY = curY;
+      if (dist < 6) { s.vx = 0; s.vy = 0; }
+      else {
         const mag = dist < 18 ? (0.45 + 0.55 * ((dist - 6) / 12)) : 1;
         s.vx = (dx / dist) * mag;
         s.vy = (dy / dist) * mag;
@@ -284,6 +276,15 @@
       return this.passives.find((p) => p.id === id) || null;
     }
 
+    _updateComboMult() {
+      const c = this.comboCount;
+      if (c >= 150) this.comboMult = 5;
+      else if (c >= 80) this.comboMult = 3;
+      else if (c >= 40) this.comboMult = 2;
+      else if (c >= 15) this.comboMult = 1.5;
+      else this.comboMult = 1;
+    }
+
     recomputeStats() {
       const save = VV.storage.get();
       const u = save.upgrades;
@@ -306,41 +307,36 @@
       const hasOverload = this.hasRelic('overload_core');
       const hasMidas = this.hasRelic('midas_reactor');
       const arenaCredit = this.arena ? this.arena.creditMult : 1.0;
+      const thrCredit = this.threatCfg ? this.threatCfg.creditMult : 1.0;
 
-      const maxHp = Math.round(ship.hp + u.maxHp * 15 + ra * 25);
-      const maxShield = Math.max(10, Math.round((ship.shield + u.maxShield * 12 + rs * 25) * (hasOverload ? 0.85 : 1)));
-      const dmgMult = (1 + u.damage * 0.07) * (1 + rb * 0.08) * (hasOverload ? 1.3 : 1);
+      const glassCannon = this.mutators.has('glass_cannon');
+      const noShield = this.mutators.has('no_shield');
+      const hyperSpeed = this.mutators.has('hyper_speed');
+      const critOver = this.mutators.has('crit_overload');
+      const swarmSurge = this.mutators.has('swarm_surge');
+
+      const maxHp = Math.max(25, Math.round((ship.hp + u.maxHp * 15 + ra * 25) * (glassCannon ? 0.6 : 1)));
+      const maxShield = noShield ? 0 : Math.max(10, Math.round((ship.shield + u.maxShield * 12 + rs * 25) * (hasOverload ? 0.85 : 1)));
+      const mutDmg = (glassCannon ? 1.65 : 1) * (noShield ? 1.45 : 1);
+      const dmgMult = (1 + u.damage * 0.07) * (1 + rb * 0.08) * (hasOverload ? 1.3 : 1) * mutDmg;
       const cdMult = Math.max(0.35, (1 - u.cooldown * 0.05) * Math.pow(0.9, oc));
       const areaMult = (1 + al * 0.16) * (hasOverload ? 1.2 : 1);
       const extraProjectiles = (rb >= 1 ? 1 : 0) + (rb >= 3 ? 1 : 0) + (rb >= 5 ? 1 : 0);
-      const speedMult = (1 + u.speed * 0.05) * (1 + it * 0.1);
+      const speedMult = (1 + u.speed * 0.05) * (1 + it * 0.1) * (hyperSpeed ? 1.3 : 1);
       const moveSpeed = ship.speed * speedMult;
       const dashCooldown = Math.max(0.55, VV.config.CONSTANTS.DASH_COOLDOWN * ship.dashCdMult * Math.pow(0.88, it));
       const magnetRadius = VV.config.CONSTANTS.BASE_MAGNET_RADIUS * (1 + u.magnet * 0.2) * (1 + dm * 0.45);
-      const xpMult = (1 + u.greed * 0.1) * (1 + dm * 0.08) * (this.turboMode ? 1.55 : 1);
-      const creditMult = (1 + u.greed * 0.1) * arenaCredit * (hasMidas ? 1.4 : 1);
-      const critChance = Math.min(0.85, ship.critChance + cc * 0.09);
-      const critMult = 1.65 + cc * 0.2;
+      const xpMult = (1 + u.greed * 0.1) * (1 + dm * 0.08) * (this.turboMode ? 1.55 : 1) * (noShield ? 1.5 : 1);
+      const creditMult = (1 + u.greed * 0.1) * arenaCredit * thrCredit * (hasMidas ? 1.4 : 1) * (swarmSurge ? 1.5 : 1);
+      const critChance = Math.min(0.95, ship.critChance + cc * 0.09 + (critOver ? 0.3 : 0));
+      const critMult = 1.65 + cc * 0.2 + (critOver ? 0.4 : 0);
       const damageTakenMult = Math.max(0.45, ship.damageTakenMult * Math.pow(0.94, ra));
       const shieldRegenMult = ship.shieldRegenMult * (1 + rs * 0.18);
 
       this.stats = {
-        maxHp,
-        maxShield,
-        dmgMult,
-        cdMult,
-        areaMult,
-        extraProjectiles,
-        moveSpeed,
-        dashCooldown,
-        magnetRadius,
-        xpMult,
-        creditMult,
-        critChance,
-        critMult,
-        damageTakenMult,
-        shieldRegenMult,
-        reactiveArmorLv: ra,
+        maxHp, maxShield, dmgMult, cdMult, areaMult, extraProjectiles, moveSpeed,
+        dashCooldown, magnetRadius, xpMult, creditMult, critChance, critMult,
+        damageTakenMult, shieldRegenMult, reactiveArmorLv: ra,
       };
 
       if (this.player.hp > maxHp) this.player.hp = maxHp;
@@ -349,23 +345,35 @@
 
     _syncMusicMode() {
       if (!VV.audio || !VV.audio.setMusicMode) return;
-      if (this.mode === 'menu' || this.mode === 'gameover') {
-        VV.audio.setMusicMode('menu');
-      } else if (this.mode === 'paused' || this.mode === 'levelup' || this.mode === 'chest' || this.mode === 'relic') {
+      if (this.mode === 'menu' || this.mode === 'gameover') VV.audio.setMusicMode('menu');
+      else if (this.mode === 'paused' || this.mode === 'levelup' || this.mode === 'chest' || this.mode === 'relic' || this.mode === 'merchant') {
         VV.audio.setMusicMode('paused');
-      } else if (this.enemies.some((e) => e.isBoss)) {
-        VV.audio.setMusicMode('boss');
-      } else {
-        VV.audio.setMusicMode('playing');
-      }
+      } else if (this.enemies.some((e) => e.isBoss)) VV.audio.setMusicMode('boss');
+      else VV.audio.setMusicMode('playing');
     }
 
     startRun(shipId, opts = {}) {
       const save = VV.storage.get();
-      this.ship = VV.config.getShipById(shipId || save.selectedShip);
-      this.arena = VV.config.getArenaById(opts.arenaId || save.selectedArena);
+      if (opts.daily) {
+        const dc = VV.config.getDailyChallenge();
+        this.dailyMode = true;
+        this.dailyConfig = dc;
+        this.mutators = new Set(dc.mutators);
+        this.ship = VV.config.getShipById(dc.shipId);
+        this.arena = VV.config.getArenaById(dc.arenaId);
+        this.turboMode = true;
+        this.threatLevel = dc.threatLevel;
+      } else {
+        this.dailyMode = false;
+        this.dailyConfig = null;
+        this.mutators = new Set(opts.mutators || []);
+        this.ship = VV.config.getShipById(shipId || save.selectedShip);
+        this.arena = VV.config.getArenaById(opts.arenaId || save.selectedArena);
+        this.turboMode = opts.turboMode !== undefined ? Boolean(opts.turboMode) : Boolean(save.turboMode);
+        this.threatLevel = opts.threatLevel !== undefined ? opts.threatLevel : (save.selectedThreat || 1);
+      }
+      this.threatCfg = VV.config.getThreatConfig(this.threatLevel);
       this.skin = VV.config.getSkinById(opts.skinId || save.selectedSkin);
-      this.turboMode = opts.turboMode !== undefined ? Boolean(opts.turboMode) : Boolean(save.turboMode);
       this.clearKeys();
       this.particles.clear();
       this.particles.initSprites();
@@ -389,16 +397,33 @@
       this.projectiles = [];
       this.hazards = [];
       this.drones = [];
+      this.omegaDrones = [];
       this.turrets = [];
       this.probes = [];
       this.enemyBullets = [];
+      this.enemyLasers = [];
       this.enemyClouds = [];
       this.pickups = [];
       this.solarFlares = [];
       this.delayedActions = [];
       this.orbitalsView = null;
       this.supplyPod = null;
+      this.merchantStation = null;
+      this.merchantOffers = [];
+      this.merchantTimer = this.turboMode ? 80 : 155;
       this.activeEvent = null;
+      this.playerTrail = [];
+
+      this.overdrive = 0;
+      this.overdriveActiveTimer = 0;
+      this.chimeraHitCounter = 0;
+      this.chimeraUltCd = 0;
+      this.comboCount = 0;
+      this.comboTimer = 0;
+      this.maxCombo = 0;
+      this.comboMult = 1;
+      this.bossWarningText = '';
+      this.bossWarningTimer = 0;
 
       this.player = this._makeDefaultPlayer();
       if (this.arena.blackHole) {
@@ -442,17 +467,20 @@
       this.spawnedBosses = { dreadnought: false, leviathan: false, singularity_core: false };
       this.spawnTimer = 0.25;
       this.eliteTimer = this.turboMode ? 32 : 70;
-      this.nextEventTimer = this.turboMode ? VV.config.CONSTANTS.TURBO_EVENT_FIRST : VV.config.CONSTANTS.EVENT_FIRST;
-      this.nextEndlessBossTimer = this.turboMode ? 140 : 240;
+      this.nextEventTimer = this.mutators.has('storm_front')
+        ? 22
+        : (this.turboMode ? VV.config.CONSTANTS.TURBO_EVENT_FIRST : VV.config.CONSTANTS.EVENT_FIRST);
+      this.nextEndlessBossTimer = this.turboMode ? 130 : 210;
 
-      // Seed opening wave around player
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         VV.enemies.spawnEnemy(this, 'void_parasite', this.player.x + Math.cos(a) * 320, this.player.y + Math.sin(a) * 320);
       }
 
-      const modeTag = this.turboMode ? ' · TURBO 7m' : '';
-      this.showToast(`DESPEGANDO: ${this.arena.shortName.toUpperCase()}${modeTag}`, 2.4);
+      const tag = this.dailyMode
+        ? '★ DESAFÍO DIARIO'
+        : `${this.arena.shortName.toUpperCase()}${this.turboMode ? ' · TURBO' : ''} · P${this.threatLevel}`;
+      this.showToast(`DESPEGANDO: ${tag}`, 2.5);
       VV.audio.play('unlock');
       this._syncMusicMode();
       if (this.onStateChange) this.onStateChange('playing');
@@ -498,6 +526,58 @@
       return true;
     }
 
+    tryOverdrive() {
+      if (this.mode !== 'playing' || this.overdrive < 100 || this.overdriveActiveTimer > 0) return false;
+      this.overdrive = 0;
+      this.overdriveActiveTimer = 6.0;
+      VV.audio.play('evolution');
+      VV.audio.vibrate([35, 25, 60]);
+      this.addShake(7);
+      const colors = this.getActiveShipColors();
+      this.particles.ring(this.player.x, this.player.y, 240, '#fde047', 0.65, 6);
+      this.showToast(`⚡ OVERDRIVE: ${this.ship.ultName.toUpperCase()}!`, 2.6);
+
+      if (this.ship.id === 'bastion') {
+        this.player.shield = this.stats.maxShield;
+      } else if (this.ship.id === 'carrier') {
+        this.omegaDrones = [];
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          this.omegaDrones.push({
+            x: this.player.x + Math.cos(a) * 65,
+            y: this.player.y + Math.sin(a) * 65,
+            angle: a,
+            fireCd: 0.1 + i * 0.05,
+            life: 6.0,
+          });
+        }
+      } else if (this.ship.id === 'specter') {
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          this.hazards.push({
+            kind: 'quasar',
+            weaponId: 'specter_ult',
+            x: this.player.x + Math.cos(a) * 180,
+            y: this.player.y + Math.sin(a) * 180,
+            radius: 145 * this.stats.areaMult,
+            pullStrength: 210,
+            dotDmg: 35 * this.stats.dmgMult,
+            implosionDmg: 170 * this.stats.dmgMult,
+            life: 3.4,
+            maxLife: 3.4,
+            tickTimer: 0.2,
+            gammaAngle: a,
+            color: '#c084fc',
+          });
+        }
+      } else if (this.ship.id === 'valkyrie') {
+        this.player.dashCd = 0;
+      } else {
+        void colors;
+      }
+      return true;
+    }
+
     evolveWeapon(weaponId) {
       const slot = this.getWeaponSlot(weaponId);
       const def = VV.weapons.getWeaponDef(weaponId);
@@ -512,7 +592,7 @@
       VV.audio.play('evolution');
       VV.audio.vibrate([30, 30, 50]);
       this.showToast(`★ EVOLUCIÓN: ${evoDef.name.toUpperCase()}`, 3.4);
-      this.checkMissions();
+      this.checkMissions(false);
       return evoDef;
     }
 
@@ -550,6 +630,8 @@
       if (endedWon) {
         notify(VV.storage.completeMission('first_win'));
         if (this.turboMode) notify(VV.storage.completeMission('turbo_win'));
+        if (this.threatLevel >= 3) notify(VV.storage.completeMission('threat_3'));
+        if (this.dailyMode) notify(VV.storage.completeMission('daily_clear'));
       }
     }
 
@@ -577,16 +659,43 @@
         dy = Math.sin(p.angle);
       }
       const colors = this.getActiveShipColors();
+      const valkUlt = this.ship.id === 'valkyrie' && this.overdriveActiveTimer > 0;
       p.dashDirX = dx;
       p.dashDirY = dy;
       p.dashing = true;
       p.dashTimer = VV.config.CONSTANTS.DASH_DURATION * this.ship.dashDistMult;
-      p.dashCd = this.stats.dashCooldown;
+      p.dashCd = valkUlt ? 0.25 : this.stats.dashCooldown;
       p.hpInvuln = Math.max(p.hpInvuln, VV.config.CONSTANTS.DASH_IFRAMES);
       VV.audio.play('dash');
       VV.audio.vibrate(25);
       this.particles.ring(p.x, p.y, 44, colors.color, 0.24, 2.5);
       VV.weapons.onPlayerDash(this, p.x, p.y, Math.atan2(dy, dx));
+
+      // Valkyrie piercing dash lance line
+      if (this.ship.pierceDash) {
+        const dashLen = this.stats.moveSpeed * VV.config.CONSTANTS.DASH_SPEED_MULT * p.dashTimer + 60;
+        const x2 = p.x + dx * dashLen;
+        const y2 = p.y + dy * dashLen;
+        const dmg = (valkUlt ? 220 : 95) * this.stats.dmgMult;
+        this.particles.beam(p.x, p.y, x2, y2, valkUlt ? '#fde047' : '#f43f5e', valkUlt ? 18 : 10, 0.26, false);
+        const killsBefore = this.kills;
+        const targets = this.queryEnemies((p.x + x2) * 0.5, (p.y + y2) * 0.5, dashLen * 0.65 + 40);
+        for (const e of targets) {
+          const lx = x2 - p.x;
+          const ly = y2 - p.y;
+          const lenSq = lx * lx + ly * ly || 1;
+          const t = Math.max(0, Math.min(1, ((e.x - p.x) * lx + (e.y - p.y) * ly) / lenSq));
+          const cx = p.x + t * lx;
+          const cy = p.y + t * ly;
+          if (Math.hypot(e.x - cx, e.y - cy) <= e.radius + (valkUlt ? 34 : 24)) {
+            this.damageEnemy(e, dmg, 'valkyrie_dash', { piercing: true, hitX: e.x, hitY: e.y });
+          }
+        }
+        const killsMade = this.kills - killsBefore;
+        if (killsMade > 0 && !valkUlt) {
+          p.dashCd = Math.max(0.2, p.dashCd - killsMade * 0.35);
+        }
+      }
 
       if (this.ship.voidDashBlast) {
         const r = 135 * this.stats.areaMult;
@@ -665,10 +774,7 @@
         const dx = e.x - x;
         const dy = e.y - y;
         const dSq = dx * dx + dy * dy;
-        if (dSq < bestDSq) {
-          bestDSq = dSq;
-          best = e;
-        }
+        if (dSq < bestDSq) { bestDSq = dSq; best = e; }
       }
       return best;
     }
@@ -683,6 +789,11 @@
       if (!enemy || enemy.hp <= 0) return;
       let amount = rawAmount;
 
+      // Chimera shield-to-damage bonus: +1% dmg per 2 current shield
+      if (this.ship.shieldVolt && this.player.shield > 0) {
+        amount *= 1 + Math.floor(this.player.shield / 2) * 0.01;
+      }
+
       if (enemy.type === 'shield_cruiser' && !opts.piercing && opts.hitAngle !== undefined) {
         const incomingFrom = opts.hitAngle + Math.PI;
         let diff = incomingFrom - enemy.angle;
@@ -694,11 +805,11 @@
         }
       }
 
-      const critChance = this.stats.critChance + (opts.critBonus || 0);
+      const guaranteedCrit = this.overdriveActiveTimer > 0 && this.ship.id === 'interceptor';
+      const critChance = guaranteedCrit ? 1.0 : (this.stats.critChance + (opts.critBonus || 0));
       const isCrit = Math.random() < critChance;
       if (isCrit) {
         amount *= this.stats.critMult;
-        // Crit Siphon Relic: crits restore 2 shield (0.15s cooldown)
         if (this.hasRelic('crit_siphon') && this.critSiphonCd <= 0 && this.player.shield < this.stats.maxShield) {
           this.critSiphonCd = 0.15;
           this.player.shield = Math.min(this.stats.maxShield, this.player.shield + 2);
@@ -727,6 +838,18 @@
         enemy.isBoss ? 1.1 : 1
       );
 
+      // Chimera passive: every 4th hit triggers an extra lightning chain arc!
+      if (this.ship.shieldVolt && weaponId !== 'chimera_arc') {
+        this.chimeraHitCounter += 1;
+        if (this.chimeraHitCounter % 4 === 0) {
+          const near = this.findNearestEnemy(enemy.x, enemy.y, 175, new Set([enemy]));
+          if (near) {
+            this.particles.beam(enemy.x, enemy.y, near.x, near.y, '#c084fc', 3, 0.15, true);
+            this.damageEnemy(near, Math.max(8, finalDmg * 0.55), 'chimera_arc', { piercing: true, hitX: near.x, hitY: near.y });
+          }
+        }
+      }
+
       if (enemy.hp <= 0) this.killEnemy(enemy);
     }
 
@@ -736,7 +859,17 @@
       this.enemies.splice(idx, 1);
       this.kills += 1;
 
-      // Phase Reset Relic: 6 kills reset Dash cooldown instantly
+      // Combo streak & Overdrive charge
+      this.comboCount += 1;
+      this.comboTimer = 3.2;
+      if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
+      this._updateComboMult();
+
+      if (this.overdriveActiveTimer <= 0) {
+        const gain = enemy.isBoss ? 40 : (enemy.elite ? 12 : 2.6);
+        this.overdrive = Math.min(100, this.overdrive + gain);
+      }
+
       if (this.hasRelic('phase_reset') && this.player.dashCd > 0) {
         this.dashResetKillCount += 1;
         if (this.dashResetKillCount >= 6) {
@@ -747,9 +880,7 @@
       }
 
       this.particles.burst(
-        enemy.x,
-        enemy.y,
-        enemy.color,
+        enemy.x, enemy.y, enemy.color,
         enemy.isBoss ? 36 : (enemy.elite ? 18 : 8),
         enemy.isBoss ? 290 : 150,
         enemy.isBoss ? 5 : 3.2,
@@ -771,8 +902,7 @@
         for (let i = 0; i < pieces; i++) {
           const a = (i / pieces) * Math.PI * 2 + Math.random() * 0.6;
           VV.enemies.spawnEnemy(this, 'asteroid', enemy.x + Math.cos(a) * 14, enemy.y + Math.sin(a) * 14, {
-            isMini: true,
-            golden: enemy.golden,
+            isMini: true, golden: enemy.golden,
           });
         }
         if (Math.random() < (enemy.golden ? 0.65 : 0.16)) this.spawnPickup(enemy.x + 10, enemy.y, 'heal', 22);
@@ -786,7 +916,7 @@
         VV.audio.vibrate([40, 35, 65]);
         VV.storage.recordBossKill();
         this.checkMissions(false);
-        this.runCredits += Math.round(enemy.credits * this.stats.creditMult);
+        this.runCredits += Math.round(enemy.credits * this.stats.creditMult * this.comboMult * 0.5 + enemy.credits * this.stats.creditMult * 0.5);
         this.spawnPickup(enemy.x, enemy.y, 'chest', 1);
         if ((enemy.type === 'dreadnought' || enemy.type === 'leviathan') && this.getAvailableRelicChoices(false).length > 0) {
           this.pendingRelicPicks += 1;
@@ -804,13 +934,16 @@
         if (r < 0.012) this.spawnPickup(enemy.x + 8, enemy.y, 'heal', 20);
         else if (r < 0.017) this.spawnPickup(enemy.x + 8, enemy.y, 'magnet', 1);
         else if (r < 0.020) this.spawnPickup(enemy.x + 8, enemy.y, 'nova', 1);
-        else if (r < 0.075) this.spawnPickup(enemy.x + 8, enemy.y, 'credit', Math.max(1, enemy.credits));
+        else if (r < 0.08) this.spawnPickup(enemy.x + 8, enemy.y, 'credit', Math.max(1, enemy.credits));
       }
     }
 
     damagePlayer(amount) {
       const p = this.player;
       if (p.hpInvuln > 0 || p.dashing || this.mode !== 'playing') return;
+      // Bastion Overdrive grants total invulnerability!
+      if (this.overdriveActiveTimer > 0 && this.ship.id === 'bastion') return;
+
       const dmg = Math.max(1, Math.round(amount * this.stats.damageTakenMult));
       p.shieldDelayTimer = VV.config.CONSTANTS.SHIELD_REGEN_DELAY;
 
@@ -833,6 +966,11 @@
         p.hp -= remaining;
         this.runHullDamaged = true;
         this.dangerFlash = 0.7;
+        // Hull hit resets combo streak!
+        this.comboCount = 0;
+        this.comboTimer = 0;
+        this.comboMult = 1;
+
         p.hpInvuln = VV.config.CONSTANTS.HP_IFRAMES;
         this.addShake(6.5);
         this.particles.burst(p.x, p.y, '#ff3b7f', 12, 160, 3.4, 0.3);
@@ -891,14 +1029,12 @@
       const rSq = radius * radius;
       for (let i = 0; i < this.pickups.length; i++) {
         const pk = this.pickups[i];
-        if (pk.kind === 'xp' && (pk.x - x) * (pk.x - x) + (pk.y - y) * (pk.y - y) <= rSq) {
-          pk.magnetized = true;
-        }
+        if (pk.kind === 'xp' && (pk.x - x) * (pk.x - x) + (pk.y - y) * (pk.y - y) <= rSq) pk.magnetized = true;
       }
     }
 
     grantXp(rawAmount) {
-      const amt = Math.max(1, Math.round(rawAmount * this.stats.xpMult));
+      const amt = Math.max(1, Math.round(rawAmount * this.stats.xpMult * Math.min(2.5, 1 + (this.comboMult - 1) * 0.35)));
       this.xp += amt;
       let leveled = false;
       while (this.xp >= this.xpToNext) {
@@ -911,31 +1047,103 @@
       if (leveled) this.checkMissions(false);
     }
 
+    // Merchant Station modal
+    openMerchantModal() {
+      const offers = [];
+      offers.push({
+        id: 'heal',
+        title: 'Reparación Total',
+        desc: 'Restaura 65% de Casco y recarga todo el Escudo.',
+        cost: 55,
+        iconId: 'regen_shield',
+        purchased: false,
+      });
+      const upgradable = this.weapons.filter((w) => !w.evolved && w.level < 5);
+      if (upgradable.length > 0) {
+        const w = upgradable[Math.floor(Math.random() * upgradable.length)];
+        const wDef = VV.weapons.getWeaponDef(w.id);
+        offers.push({
+          id: 'upgrade_w',
+          weaponId: w.id,
+          title: `Mejorar ${wDef.name}`,
+          desc: `Sube instantáneamente a NV ${w.level + 1}.`,
+          cost: 85,
+          iconId: w.id,
+          purchased: false,
+        });
+      }
+      const unownedRelics = this.getAvailableRelicChoices(true);
+      if (unownedRelics.length > 0) {
+        const r = unownedRelics[0];
+        offers.push({
+          id: 'relic',
+          relicId: r.id,
+          title: `Reliquia: ${r.name}`,
+          desc: r.desc,
+          cost: 140,
+          iconId: r.id,
+          purchased: false,
+        });
+      }
+      offers.push({
+        id: 'overdrive',
+        title: 'Célula Overdrive',
+        desc: 'Carga tu habilidad definitiva al 100% de inmediato.',
+        cost: 65,
+        iconId: 'overclock_reactor',
+        purchased: false,
+      });
+      this.merchantOffers = offers;
+      this.clearKeys();
+      this.mode = 'merchant';
+      this._syncMusicMode();
+      if (this.onStateChange) this.onStateChange('merchant');
+      return offers;
+    }
+
+    buyMerchantOffer(index) {
+      const offer = this.merchantOffers[index];
+      if (!offer || offer.purchased || this.runCredits < offer.cost) return false;
+      this.runCredits -= offer.cost;
+      offer.purchased = true;
+      if (offer.id === 'heal') {
+        this.player.hp = Math.min(this.stats.maxHp, this.player.hp + this.stats.maxHp * 0.65);
+        this.player.shield = this.stats.maxShield;
+      } else if (offer.id === 'upgrade_w') {
+        this.addWeapon(offer.weaponId);
+      } else if (offer.id === 'relic') {
+        this.addRelic(offer.relicId);
+      } else if (offer.id === 'overdrive') {
+        this.overdrive = 100;
+      }
+      VV.audio.play('pickup');
+      if (this.onStateChange) this.onStateChange('merchant');
+      return true;
+    }
+
+    closeMerchant() {
+      if (this.mode !== 'merchant') return;
+      this.merchantStation = null;
+      this._proceedAfterModal();
+    }
+
     generateLevelUpChoices() {
       const choices = [];
       const usedIds = new Set();
 
-      // 1. Evolution cards ALWAYS take top priority!
       const evos = this.getAvailableEvolutions();
       for (const ev of evos) {
         if (choices.length >= 3) break;
         choices.push({
-          kind: 'evolution',
-          id: ev.evoDef.id,
-          weaponId: ev.weaponDef.id,
-          title: ev.evoDef.name,
-          badge: 'EVOLUCIÓN',
-          levelLabel: 'NV MÁX ★',
+          kind: 'evolution', id: ev.evoDef.id, weaponId: ev.weaponDef.id,
+          title: ev.evoDef.name, badge: 'EVOLUCIÓN', levelLabel: 'NV MÁX ★',
           desc: ev.evoDef.desc,
           synergy: `${ev.weaponDef.name} + ${VV.weapons.getPassiveDef(ev.weaponDef.passiveSynergy).name}`,
-          pairOwned: true,
-          canBanish: false,
-          iconId: ev.evoDef.id,
+          pairOwned: true, canBanish: false, iconId: ev.evoDef.id,
         });
         usedIds.add(ev.weaponDef.id);
       }
 
-      // 2. Build weighted pool (skipping banished IDs)
       const pool = [];
       const canAddWeapon = this.weapons.length < VV.config.CONSTANTS.MAX_WEAPONS;
       for (const w of VV.weapons.WEAPON_LIST) {
@@ -949,16 +1157,11 @@
             pool.push({
               weight: 3.1,
               card: {
-                kind: 'weapon',
-                id: w.id,
-                title: w.name,
-                badge: w.category.toUpperCase(),
+                kind: 'weapon', id: w.id, title: w.name, badge: w.category.toUpperCase(),
                 levelLabel: `NV ${owned.level} → NV ${owned.level + 1}`,
                 desc: w.lvDesc[owned.level] || w.desc,
                 synergy: hasPartner ? `✓ Pareja activa → ${evoName}` : (w.passiveSynergy ? `Sinergia: ${VV.weapons.getPassiveDef(w.passiveSynergy).name}` : ''),
-                pairOwned: hasPartner,
-                canBanish: false,
-                iconId: w.id,
+                pairOwned: hasPartner, canBanish: false, iconId: w.id,
               },
             });
           }
@@ -966,16 +1169,10 @@
           pool.push({
             weight: hasPartner ? 2.2 : 1.5,
             card: {
-              kind: 'weapon',
-              id: w.id,
-              title: w.name,
-              badge: 'NUEVA ARMA',
-              levelLabel: 'NV 1',
+              kind: 'weapon', id: w.id, title: w.name, badge: 'NUEVA ARMA', levelLabel: 'NV 1',
               desc: w.lvDesc[0] || w.desc,
               synergy: hasPartner ? `✓ Pareja activa → ${evoName}` : (w.passiveSynergy ? `Evoluciona con: ${VV.weapons.getPassiveDef(w.passiveSynergy).name}` : ''),
-              pairOwned: hasPartner,
-              canBanish: true,
-              iconId: w.id,
+              pairOwned: hasPartner, canBanish: true, iconId: w.id,
             },
           });
         }
@@ -996,16 +1193,9 @@
             pool.push({
               weight: 2.5,
               card: {
-                kind: 'passive',
-                id: pas.id,
-                title: pas.name,
-                badge: 'MÓDULO',
+                kind: 'passive', id: pas.id, title: pas.name, badge: 'MÓDULO',
                 levelLabel: `NV ${owned.level} → NV ${owned.level + 1}`,
-                desc: pas.lvDesc,
-                synergy: synLabel,
-                pairOwned: hasPartner,
-                canBanish: false,
-                iconId: pas.id,
+                desc: pas.lvDesc, synergy: synLabel, pairOwned: hasPartner, canBanish: false, iconId: pas.id,
               },
             });
           }
@@ -1013,16 +1203,8 @@
           pool.push({
             weight: hasPartner ? 2.5 : 1.35,
             card: {
-              kind: 'passive',
-              id: pas.id,
-              title: pas.name,
-              badge: 'NUEVO MÓDULO',
-              levelLabel: 'NV 1',
-              desc: pas.desc,
-              synergy: synLabel,
-              pairOwned: hasPartner,
-              canBanish: true,
-              iconId: pas.id,
+              kind: 'passive', id: pas.id, title: pas.name, badge: 'NUEVO MÓDULO', levelLabel: 'NV 1',
+              desc: pas.desc, synergy: synLabel, pairOwned: hasPartner, canBanish: true, iconId: pas.id,
             },
           });
         }
@@ -1041,48 +1223,12 @@
       }
 
       const fallbacks = [
-        {
-          kind: 'overflow_heal',
-          id: 'overflow_heal',
-          title: 'Nano-Reparación',
-          badge: 'SUMINISTRO',
-          levelLabel: 'INSTANTÁNEO',
-          desc: 'Restaura 40% de Casco y recarga todo tu Escudo.',
-          synergy: '',
-          pairOwned: false,
-          canBanish: false,
-          iconId: 'regen_shield',
-        },
-        {
-          kind: 'overflow_credits',
-          id: 'overflow_credits',
-          title: 'Bóveda de Datos',
-          badge: 'CRÉDITOS',
-          levelLabel: '+60 CR',
-          desc: 'Obtiene +60 Créditos extra para el Hangar.',
-          synergy: '',
-          pairOwned: false,
-          canBanish: false,
-          iconId: 'dark_magnet',
-        },
-        {
-          kind: 'overflow_power',
-          id: 'overflow_power',
-          title: 'Sobrecarga Temporal',
-          badge: 'POTENCIADOR',
-          levelLabel: '+15 HP MÁX',
-          desc: 'Aumenta +15 HP máximo y cura 15 HP al instante.',
-          synergy: '',
-          pairOwned: false,
-          canBanish: false,
-          iconId: 'reactive_armor',
-        },
+        { kind: 'overflow_heal', id: 'overflow_heal', title: 'Nano-Reparación', badge: 'SUMINISTRO', levelLabel: 'INSTANTÁNEO', desc: 'Restaura 40% de Casco y recarga todo tu Escudo.', synergy: '', pairOwned: false, canBanish: false, iconId: 'regen_shield' },
+        { kind: 'overflow_credits', id: 'overflow_credits', title: 'Bóveda de Datos', badge: 'CRÉDITOS', levelLabel: '+60 CR', desc: 'Obtiene +60 Créditos extra para el Hangar.', synergy: '', pairOwned: false, canBanish: false, iconId: 'dark_magnet' },
+        { kind: 'overflow_power', id: 'overflow_power', title: 'Sobrecarga Temporal', badge: 'POTENCIADOR', levelLabel: '+15 HP MÁX', desc: 'Aumenta +15 HP máximo y cura 15 HP al instante.', synergy: '', pairOwned: false, canBanish: false, iconId: 'reactive_armor' },
       ];
       let fi = 0;
-      while (choices.length < 3) {
-        choices.push(fallbacks[fi % fallbacks.length]);
-        fi++;
-      }
+      while (choices.length < 3) { choices.push(fallbacks[fi % fallbacks.length]); fi++; }
 
       this.currentChoices = choices;
       this.banishMode = false;
@@ -1114,13 +1260,10 @@
       if (this.banishMode) return this.banishChoice(index);
       const card = this.currentChoices[index];
       if (!card) return false;
-      if (card.kind === 'evolution') {
-        this.evolveWeapon(card.weaponId);
-      } else if (card.kind === 'weapon') {
-        this.addWeapon(card.id);
-      } else if (card.kind === 'passive') {
-        this.addPassive(card.id);
-      } else if (card.kind === 'overflow_heal') {
+      if (card.kind === 'evolution') this.evolveWeapon(card.weaponId);
+      else if (card.kind === 'weapon') this.addWeapon(card.id);
+      else if (card.kind === 'passive') this.addPassive(card.id);
+      else if (card.kind === 'overflow_heal') {
         this.player.hp = Math.min(this.stats.maxHp, this.player.hp + this.stats.maxHp * 0.4);
         this.player.shield = this.stats.maxShield;
       } else if (card.kind === 'overflow_credits') {
@@ -1130,7 +1273,6 @@
         this.recomputeStats();
         this.player.hp = Math.min(this.stats.maxHp, this.player.hp + 15);
       }
-
       VV.audio.play('click');
       this.currentChoices = [];
       this.banishMode = false;
@@ -1186,16 +1328,11 @@
         const evoDef = this.evolveWeapon(evos[0].weaponDef.id);
         rewards.push({ iconId: evoDef.id, title: `★ ${evoDef.name}`, desc: '¡Evolución desbloqueada!' });
       }
-
       const count = evos.length > 0 ? 2 : 3;
       for (let i = 0; i < count; i++) {
         const upgradable = [];
-        for (const w of this.weapons) {
-          if (!w.evolved && w.level < 5) upgradable.push({ kind: 'weapon', slot: w });
-        }
-        for (const p of this.passives) {
-          if (p.level < 5) upgradable.push({ kind: 'passive', slot: p });
-        }
+        for (const w of this.weapons) { if (!w.evolved && w.level < 5) upgradable.push({ kind: 'weapon', slot: w }); }
+        for (const p of this.passives) { if (p.level < 5) upgradable.push({ kind: 'passive', slot: p }); }
         if (upgradable.length === 0) {
           this.runCredits += Math.round(50 * this.stats.creditMult);
           this.player.hp = Math.min(this.stats.maxHp, this.player.hp + 25);
@@ -1213,7 +1350,6 @@
           rewards.push({ iconId: def.id, title: `${def.name} (NV ${pick.slot.level})`, desc: def.lvDesc });
         }
       }
-
       this.lastChestRewards = rewards;
       this.clearKeys();
       this.mode = 'chest';
@@ -1271,12 +1407,7 @@
         const deltaCredits = Math.max(0, Math.floor(this.runCredits * 0.5) - (this.recordedCredits || 0));
         const deltaKills = Math.max(0, this.kills - (this.recordedKills || 0));
         VV.storage.recordRun({
-          time: this.time,
-          level: this.level,
-          kills: deltaKills,
-          credits: deltaCredits,
-          won: false,
-          countedRun: !this.endlessMode,
+          time: this.time, level: this.level, kills: deltaKills, credits: deltaCredits, won: false, countedRun: !this.endlessMode,
         });
       }
       this.mode = 'menu';
@@ -1295,13 +1426,12 @@
         const deltaCredits = Math.max(0, totalCredits - (this.recordedCredits || 0));
         const deltaKills = Math.max(0, this.kills - (this.recordedKills || 0));
         VV.storage.recordRun({
-          time: this.time,
-          level: this.level,
-          kills: deltaKills,
-          credits: deltaCredits,
-          won,
-          countedRun: !this.endlessMode,
+          time: this.time, level: this.level, kills: deltaKills, credits: deltaCredits, won, countedRun: !this.endlessMode,
         });
+        if (won) VV.storage.recordThreatCleared(this.threatLevel);
+        if (this.dailyMode && this.dailyConfig) {
+          VV.storage.recordDaily(this.dailyConfig.dateKey, { time: this.time, kills: this.kills, cleared: won });
+        }
         this.recordedCredits = totalCredits;
         this.recordedKills = this.kills;
       }
@@ -1317,7 +1447,7 @@
       if (!this.victoryEarned) return;
       this.endlessMode = true;
       this.runRecorded = false;
-      this.nextEndlessBossTimer = this.turboMode ? 140 : 210;
+      this.nextEndlessBossTimer = this.turboMode ? 130 : 210;
       this.clearKeys();
       this.mode = 'playing';
       this.showToast('∞ MODO INFINITO ACTIVADO', 3.0);
@@ -1333,7 +1463,6 @@
       }
       if (this.mode !== 'playing') return;
 
-      // Brief dramatic slow-mo after defeating a sector boss
       if (this.slowMoTimer > 0) {
         this.slowMoTimer = Math.max(0, this.slowMoTimer - dt);
         dt *= 0.28;
@@ -1343,6 +1472,15 @@
       if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
       if (this.dangerFlash > 0) this.dangerFlash = Math.max(0, this.dangerFlash - dt * 1.9);
       if (this.critSiphonCd > 0) this.critSiphonCd = Math.max(0, this.critSiphonCd - dt);
+      if (this.overdriveActiveTimer > 0) this.overdriveActiveTimer = Math.max(0, this.overdriveActiveTimer - dt);
+      if (this.bossWarningTimer > 0) {
+        this.bossWarningTimer = Math.max(0, this.bossWarningTimer - dt);
+        if (this.bossWarningTimer <= 0) this.bossWarningText = '';
+      }
+      if (this.comboTimer > 0) {
+        this.comboTimer -= dt;
+        if (this.comboTimer <= 0) { this.comboCount = 0; this.comboMult = 1; }
+      }
       if (this.toastTimer > 0) {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0) this.toastText = '';
@@ -1363,7 +1501,6 @@
       if (p.cloudSlowTimer > 0) p.cloudSlowTimer = Math.max(0, p.cloudSlowTimer - dt);
       if (this.bhHorizonDmgCd > 0) this.bhHorizonDmgCd = Math.max(0, this.bhHorizonDmgCd - dt);
 
-      // Shield delayed regeneration
       if (p.shieldDelayTimer > 0) {
         p.shieldDelayTimer -= dt;
       } else if (p.shield < this.stats.maxShield) {
@@ -1373,7 +1510,6 @@
         );
       }
 
-      // Gravity Repulsor Relic
       if (this.hasRelic('gravity_repulsor')) {
         this.repulsorCd -= dt;
         if (this.repulsorCd <= 0) {
@@ -1385,9 +1521,7 @@
             for (const e of hitList) {
               const d = Math.hypot(e.x - p.x, e.y - p.y) || 1;
               this.damageEnemy(e, 28 * this.stats.dmgMult, 'gravity_repulsor', {
-                piercing: true,
-                knockX: ((e.x - p.x) / d) * 280,
-                knockY: ((e.y - p.y) / d) * 280,
+                piercing: true, knockX: ((e.x - p.x) / d) * 280, knockY: ((e.y - p.y) / d) * 280,
               });
             }
           } else {
@@ -1396,7 +1530,6 @@
         }
       }
 
-      // Black Hole Arena constant gravity pull
       if (this.arena.blackHole) {
         const bx = this.blackHolePos.x - p.x;
         const by = this.blackHolePos.y - p.y;
@@ -1418,7 +1551,6 @@
 
       const shipCols = this.getActiveShipColors();
 
-      // Direct arcade WASD / Floating Joystick movement (zero drift!)
       if (p.dashing) {
         p.dashTimer -= dt;
         const dashSpd = this.stats.moveSpeed * VV.config.CONSTANTS.DASH_SPEED_MULT;
@@ -1442,14 +1574,15 @@
               p.y - Math.sin(p.angle) * 14,
               -Math.cos(p.angle) * 70 + (Math.random() - 0.5) * 28,
               -Math.sin(p.angle) * 70 + (Math.random() - 0.5) * 28,
-              shipCols.secondary,
-              2.6,
-              0.2,
-              0.92
+              shipCols.secondary, 2.6, 0.2, 0.92
             );
           }
         }
       }
+
+      // Player ribbon trail
+      this.playerTrail.push({ x: p.x, y: p.y });
+      if (this.playerTrail.length > 10) this.playerTrail.shift();
 
       this.camX += (p.x - this.camX) * Math.min(1, dt * 14);
       this.camY += (p.y - this.camY) * Math.min(1, dt * 14);
@@ -1461,16 +1594,12 @@
       VV.events.updateEvents(this, dt);
       this._syncMusicMode();
 
-      // Update pickups & magnet collection
       const magR = this.stats.magnetRadius;
       for (let i = this.pickups.length - 1; i >= 0; i--) {
         const pk = this.pickups[i];
         if (pk.kind !== 'xp') {
           pk.life -= dt;
-          if (pk.life <= 0) {
-            this.pickups.splice(i, 1);
-            continue;
-          }
+          if (pk.life <= 0) { this.pickups.splice(i, 1); continue; }
         }
         const dx = p.x - pk.x;
         const dy = p.y - pk.y;

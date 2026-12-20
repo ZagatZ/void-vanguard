@@ -5,11 +5,14 @@
 
   function defaultSave() {
     return {
-      version: 2,
+      version: 3,
       credits: 0,
       selectedShip: 'interceptor',
       unlockedShips: ['interceptor'],
       selectedArena: 'nebula',
+      selectedThreat: 1,
+      maxThreatCleared: 0,
+      dailyRecords: {},
       turboMode: false,
       selectedSkin: 'default',
       unlockedSkins: ['default'],
@@ -75,6 +78,22 @@
     }
     if (typeof raw.selectedArena === 'string' && VV.config.ARENAS.some((a) => a.id === raw.selectedArena)) {
       base.selectedArena = raw.selectedArena;
+    }
+    const thr = Number(raw.selectedThreat);
+    base.selectedThreat = Number.isFinite(thr) ? Math.max(1, Math.min(5, Math.floor(thr))) : 1;
+    const mtc = Number(raw.maxThreatCleared);
+    base.maxThreatCleared = Number.isFinite(mtc) ? Math.max(0, Math.min(5, Math.floor(mtc))) : 0;
+    if (raw.dailyRecords && typeof raw.dailyRecords === 'object') {
+      for (const [k, v] of Object.entries(raw.dailyRecords)) {
+        if (v && typeof v === 'object') {
+          base.dailyRecords[k] = {
+            bestTime: Math.max(0, Number(v.bestTime) || 0),
+            kills: Math.max(0, Math.floor(Number(v.kills) || 0)),
+            medal: typeof v.medal === 'string' ? v.medal : '',
+            cleared: Boolean(v.cleared),
+          };
+        }
+      }
     }
     base.turboMode = Boolean(raw.turboMode);
     if (Array.isArray(raw.unlockedSkins)) {
@@ -225,6 +244,79 @@
     return data.turboMode;
   }
 
+  function setThreat(level) {
+    const data = get();
+    data.selectedThreat = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));
+    save(data);
+    return data.selectedThreat;
+  }
+
+  function recordThreatCleared(level) {
+    const data = get();
+    const lv = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));
+    if (lv > data.maxThreatCleared) {
+      data.maxThreatCleared = lv;
+      save(data);
+    }
+    return data.maxThreatCleared;
+  }
+
+  function recordDaily(dateKey, { time = 0, kills = 0, cleared = false }) {
+    const data = get();
+    const prev = data.dailyRecords[dateKey] || { bestTime: 0, kills: 0, medal: '', cleared: false };
+    const firstClear = cleared && !prev.cleared;
+    let medal = prev.medal;
+    if (cleared) medal = 'Oro';
+    else if (time >= 270 && medal !== 'Oro') medal = 'Plata';
+    else if (time >= 120 && !medal) medal = 'Bronce';
+    data.dailyRecords[dateKey] = {
+      bestTime: Math.max(prev.bestTime, time),
+      kills: Math.max(prev.kills, kills),
+      medal,
+      cleared: prev.cleared || cleared,
+    };
+    if (firstClear) data.credits += 400;
+    save(data);
+    return { firstClear, bonus: firstClear ? 400 : 0, record: data.dailyRecords[dateKey] };
+  }
+
+  function exportCode() {
+    const json = JSON.stringify(get());
+    let b64 = '';
+    if (typeof btoa === 'function') {
+      const bytes = new TextEncoder().encode(json);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      b64 = btoa(bin);
+    } else {
+      b64 = Buffer.from(json, 'utf8').toString('base64');
+    }
+    return `VV3-${b64}`;
+  }
+
+  function importCode(codeStr) {
+    try {
+      const clean = String(codeStr || '').trim();
+      if (!clean.startsWith('VV3-')) return { ok: false, error: 'Código inválido (debe empezar con VV3-).' };
+      const b64 = clean.slice(4);
+      let json = '';
+      if (typeof atob === 'function') {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        json = new TextDecoder().decode(bytes);
+      } else {
+        json = Buffer.from(b64, 'base64').toString('utf8');
+      }
+      const parsed = JSON.parse(json);
+      if (!parsed || typeof parsed !== 'object') return { ok: false, error: 'Datos corruptos.' };
+      save(parsed);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'No se pudo leer el código de respaldo.' };
+    }
+  }
+
   function selectSkin(skinId) {
     const data = get();
     if (!data.unlockedSkins.includes(skinId)) return false;
@@ -314,6 +406,11 @@
     selectShip,
     selectArena,
     setTurboMode,
+    setThreat,
+    recordThreatCleared,
+    recordDaily,
+    exportCode,
+    importCode,
     selectSkin,
     completeMission,
     recordBossKill,

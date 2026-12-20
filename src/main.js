@@ -103,6 +103,12 @@
       if (code === 'Escape') {
         if (engine.mode === 'playing') engine.pause();
         else if (engine.mode === 'paused') engine.resume();
+        else if (engine.mode === 'merchant') engine.closeMerchant();
+        return;
+      }
+
+      if ((code === 'KeyE' || code === 'KeyQ') && engine.mode === 'playing') {
+        engine.tryOverdrive();
         return;
       }
 
